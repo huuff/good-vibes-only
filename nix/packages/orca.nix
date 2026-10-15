@@ -8,20 +8,20 @@
 
 let
   pname = "orca";
-  version = "1.4.190";
+  version = "1.4.224";
 
   sources = {
     x86_64-linux = {
       url = "https://github.com/stablyai/orca/releases/download/v${version}/orca-linux.AppImage";
-      hash = "sha256-9bMhV22ckJ+eaYeqO9IOj/nyFNiBtDxxCSgcvIeHjN4=";
+      hash = "sha256-sf6RAtmH012X622cJ0qT2elRqtvoZPwiUaMVAj9gx0Y=";
     };
     aarch64-linux = {
       url = "https://github.com/stablyai/orca/releases/download/v${version}/orca-linux-arm64.AppImage";
-      hash = "sha256-ikOPMxiJvE+8WgejmmWyfcEkI/MQwtDROIZJ3JOjKMg=";
+      hash = "sha256-KHw05kvaE0jNRkRRlL0G0ODqbzXXdfdAXAphFHFHs00=";
     };
     aarch64-darwin = {
       url = "https://github.com/stablyai/orca/releases/download/v${version}/orca-macos-arm64.dmg";
-      hash = "sha256-qIp0NjhI06Hcthm4LhbOSOpWV3f3ToyRfw0tUHEcNz4=";
+      hash = "sha256-c4L14NGn9cglPBfJddx4FxD+xn+4z7r50RwDv8YLquE=";
     };
   };
 
@@ -68,7 +68,7 @@ else
       ''
         install -Dm444 ${contents}/orca-ide.desktop $out/share/applications/orca.desktop
         substituteInPlace $out/share/applications/orca.desktop \
-          --replace-fail 'Exec=AppRun --no-sandbox %U' 'Exec=orca %U'
+          --replace-fail 'Exec=AppRun %U' 'Exec=orca %U'
         mkdir -p $out/share
         cp -r ${contents}/usr/share/icons $out/share/
       '';

@@ -9,37 +9,54 @@ let
   cfg = config.programs.orca;
 
   # Byte-exact copies of the managed hook commands Orca installs
-  # (stablyai/orca, src/main/agent-hooks + src/main/claude +
-  # src/main/codex). Orca's status check compares command bytes, so
-  # matching them makes Orca read these declarative entries as its own
-  # installed hooks instead of trying to rewrite the Home
-  # Manager-managed config files (a write it cannot perform through the
-  # store symlinks). The ~/.orca/agent-hooks/*.sh scripts stay
-  # Orca-owned: the app writes and refreshes them, and until it does the
-  # commands fall back to draining stdin (plus a neutral '{}' for
-  # Claude, whose permission hooks fail closed on empty stdout).
+  # (stablyai/orca v1.4.224, out/main/chunks/hook-service-*.js `Ot` and
+  # managed-agent-hook-controls-*.js `_n`). Orca's status check compares
+  # command bytes, so matching them makes Orca read these declarative
+  # entries as its own instead of trying to rewrite the harness config
+  # files (which are read-only store symlinks). The
+  # ~/.orca/agent-hooks/*.sh scripts stay Orca-owned: the app writes and
+  # refreshes them, and until it does the commands drain stdin and exit 0
+  # (printing `{}` for Claude, whose permission hooks fail closed on
+  # empty stdout).
   # ponytail: coupled to Orca's current command format; re-derive from
   # upstream if an Orca update reports the hooks as not installed.
   drain = "{ command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :";
-  neutralFallback = "${drain}; printf '{}\\n'";
+  neutralJson = "printf '{}\\n'";
+  # Branch taken when the launcher script is missing on POSIX.
+  neutralFallback = "${drain}; ${neutralJson}";
+  # Branch taken on Windows shells: emit `{}`, bail unless Orca's env is
+  # present, then drain.
+  envGuard = "if [ -z \"\${ORCA_AGENT_HOOK_PORT-}\" ] || [ -z \"\${ORCA_AGENT_HOOK_TOKEN-}\" ] || [ -z \"\${ORCA_PANE_KEY-}\" ]; then exit 0; fi";
+  winFallback = "${neutralJson}; ${envGuard}; ${drain}";
 
   claudeHookCommand =
     let
       posixScript = "\"\${HOME-}/.orca/agent-hooks/claude-hook.sh\"";
       winScript = "\"\${HOME-}/.orca/agent-hooks/claude-hook.cmd\"";
       powershell = "\"\${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe\"";
-      # base64(utf16le("$ProgressPreference='SilentlyContinue'; " + the
+      # base64(utf16le("$ProgressPreference='SilentlyContinue'; try {
+      # Set-ExecutionPolicy -Scope Process ... } catch {}; " + the
       # PowerShell launcher for ~/.orca/agent-hooks/claude-hook.cmd)).
-      encodedPowershellCommand = "JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIAAkAGgAbwBtAGUAUABhAHQAaAAgAD0AIAAkAGUAbgB2ADoASABPAE0ARQAgAC0AcgBlAHAAbABhAGMAZQAgACcAXgAvACgAWwBBAC0AWgBhAC0AegBdACkALwAnACwAIAAnACQAMQA6AC8AJwA7ACAAJABzAGMAcgBpAHAAdABQAGEAdABoACAAPQAgAEoAbwBpAG4ALQBQAGEAdABoACAAJABoAG8AbQBlAFAAYQB0AGgAIAAnAC4AbwByAGMAYQBcAGEAZwBlAG4AdAAtAGgAbwBvAGsAcwBcAGMAbABhAHUAZABlAC0AaABvAG8AawAuAGMAbQBkACcAOwAgAGkAZgAgACgAVABlAHMAdAAtAFAAYQB0AGgAIAAtAEwAaQB0AGUAcgBhAGwAUABhAHQAaAAgACQAcwBjAHIAaQBwAHQAUABhAHQAaAAgAC0AUABhAHQAaABUAHkAcABlACAATABlAGEAZgApACAAewAgACYAIAAkAHMAYwByAGkAcAB0AFAAYQB0AGgAOwAgAGUAeABpAHQAIAAkAEwAQQBTAFQARQBYAEkAVABDAE8ARABFACAAfQA7ACAAWwBDAG8AbgBzAG8AbABlAF0AOgA6AEkAbgAuAFIAZQBhAGQAVABvAEUAbgBkACgAKQAgAHwAIABPAHUAdAAtAE4AdQBsAGwAOwAgAFcAcgBpAHQAZQAtAE8AdQB0AHAAdQB0ACAAJwB7AH0AJwA7ACAAZQB4AGkAdAAgADAA";
-      powershellInvocation = "${powershell} -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${encodedPowershellCommand}";
-      encodedWinBranch = "if [ -f ${powershell} ]; then ${powershellInvocation}; else ${neutralFallback}; fi";
-      winBranch = "if [ -f ${winScript} ]; then case \"\${HOME-}\" in *\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*) ${encodedWinBranch} ;; *) ${winScript} ;; esac; else ${neutralFallback}; fi";
-      posixBranch = "if [ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then /bin/sh ${posixScript}; else ${neutralFallback}; fi";
+      encodedPowershellCommand = "JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIAB0AHIAeQAgAHsAIABTAGUAdAAtAEUAeABlAGMAdQB0AGkAbwBuAFAAbwBsAGkAYwB5ACAALQBTAGMAbwBwAGUAIABQAHIAbwBjAGUAcwBzACAALQBFAHgAZQBjAHUAdABpAG8AbgBQAG8AbABpAGMAeQAgAEIAeQBwAGEAcwBzACAALQBGAG8AcgBjAGUAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAIAB9ACAAYwBhAHQAYwBoACAAewB9ADsAIAAkAGgAbwBtAGUAUABhAHQAaAAgAD0AIAAkAGUAbgB2ADoASABPAE0ARQAgAC0AcgBlAHAAbABhAGMAZQAgACcAXgAvACgAWwBBAC0AWgBhAC0AegBdACkALwAnACwAIAAnACQAMQA6AC8AJwA7ACAAJABzAGMAcgBpAHAAdABQAGEAdABoACAAPQAgAEoAbwBpAG4ALQBQAGEAdABoACAAJABoAG8AbQBlAFAAYQB0AGgAIAAnAC4AbwByAGMAYQBcAGEAZwBlAG4AdAAtAGgAbwBvAGsAcwBcAGMAbABhAHUAZABlAC0AaABvAG8AawAuAGMAbQBkACcAOwAgAGkAZgAgACgAVABlAHMAdAAtAFAAYQB0AGgAIAAtAEwAaQB0AGUAcgBhAGwAUABhAHQAaAAgACQAcwBjAHIAaQBwAHQAUABhAHQAaAAgAC0AUABhAHQAaABUAHkAcABlACAATABlAGEAZgApACAAewAgACYAIAAkAHMAYwByAGkAcAB0AFAAYQB0AGgAOwAgAGUAeABpAHQAIAAkAEwAQQBTAFQARQBYAEkAVABDAE8ARABFACAAfQA7ACAAVwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAnAHsAfQAnADsAIABpAGYAIAAoAC0AbgBvAHQAIAAkAGUAbgB2ADoATwBSAEMAQQBfAEEARwBFAE4AVABfAEgATwBPAEsAXwBQAE8AUgBUACAALQBvAHIAIAAtAG4AbwB0ACAAJABlAG4AdgA6AE8AUgBDAEEAXwBBAEcARQBOAFQAXwBIAE8ATwBLAF8AVABPAEsARQBOACAALQBvAHIAIAAtAG4AbwB0ACAAJABlAG4AdgA6AE8AUgBDAEEAXwBQAEEATgBFAF8ASwBFAFkAKQAgAHsAIABlAHgAaQB0ACAAMAAgAH0AOwAgAFsAQwBvAG4AcwBvAGwAZQBdADoAOgBJAG4ALgBSAGUAYQBkAFQAbwBFAG4AZAAoACkAIAB8ACAATwB1AHQALQBOAHUAbABsADsAIABlAHgAaQB0ACAAMAA=";
+      powershellInvocation = "${powershell} -NoProfile -EncodedCommand ${encodedPowershellCommand}";
+      encodedWinBranch = "if [ -f ${powershell} ]; then ${powershellInvocation}; else ${winFallback}; fi";
+      winBranch = "if [ -f ${winScript} ]; then case \"\${HOME-}\" in *\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*) ${encodedWinBranch} ;; *) ${winScript} ;; esac; else ${winFallback}; fi";
+      posixBranch = "if [ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then ORCA_HOOK_AGENT_PID=\"\${PPID:-}\"; export ORCA_HOOK_AGENT_PID; /bin/sh ${posixScript}; else ${neutralFallback}; fi";
+      noHomeBranch = "case \"\${OSTYPE-}\" in msys*|cygwin*|win32*) ${winFallback} ;; *) ${neutralFallback} ;; esac";
     in
-    "if [ -z \"\${HOME-}\" ]; then ${neutralFallback}; else case \"\${OSTYPE-}\" in msys*|cygwin*|win32*) ${winBranch} ;; *) ${posixBranch} ;; esac; fi";
+    "if [ -z \"\${HOME-}\" ]; then ${noHomeBranch}; else case \"\${OSTYPE-}\" in msys*|cygwin*|win32*) ${winBranch} ;; *) ${posixBranch} ;; esac; fi";
 
-  codexScript = "${config.home.homeDirectory}/.orca/agent-hooks/codex-hook.sh";
-  codexHookCommand = "if [ -f '${codexScript}' ] && [ -r '${codexScript}' ] && [ -x '${codexScript}' ]; then /bin/sh '${codexScript}'; else ${drain}; fi";
+  codexHookCommand =
+    let
+      rootScript = "\"\${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh\"";
+      homeScript = "\"\${HOME-}/.orca/agent-hooks/codex-hook.sh\"";
+    in
+    lib.concatStringsSep " " [
+      ": orca-agent-hook-form=1;"
+      "if [ -n \"\${ORCA_PANE_KEY-}\" ] && [ -n \"\${ORCA_AGENT_HOOK_ROOT-}\" ] && [ -f ${rootScript} ]; then /bin/sh ${rootScript} || :;"
+      "elif [ -z \"\${ORCA_AGENT_HOOK_ROOT-}\" ] && [ -n \"\${ORCA_PANE_KEY-}\" ] && [ -n \"\${ORCA_AGENT_HOOK_PORT-}\" ] && [ -f ${homeScript} ]; then /bin/sh ${homeScript} || :;"
+      "else ${drain}; fi"
+    ];
 
   mkManagedHook = command: {
     type = "command";
@@ -47,9 +64,12 @@ let
     timeout = 10;
   };
 
-  # Event -> whether Orca registers it with matcher "*".
+  # Event -> whether Orca registers it with matcher "*". Orca gates each
+  # event on the installed Claude Code version; this is the full set for
+  # Claude Code >= 2.1.261 (SessionEnd is the newest).
   claudeEvents = {
     SessionStart = false;
+    SessionEnd = false;
     UserPromptSubmit = false;
     Stop = false;
     StopFailure = false;
@@ -72,6 +92,7 @@ let
     "SubagentStart"
     "SubagentStop"
     "Stop"
+    "Interrupt"
   ];
 
   mkIntegrationOption = name: {
