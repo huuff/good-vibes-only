@@ -9,8 +9,8 @@ let
   cfg = config.programs.orca;
 
   # Byte-exact copies of the managed hook commands Orca installs
-  # (stablyai/orca v1.4.224, out/main/chunks/hook-service-*.js `Ot` and
-  # managed-agent-hook-controls-*.js `_n`). Orca's status check compares
+  # (stablyai/orca v1.4.245, out/main/chunks/hook-service-*.js `Cn`/`Sn`
+  # and managed-agent-hook-controls-*.js `Ui`). Orca's status check compares
   # command bytes, so matching them makes Orca read these declarative
   # entries as its own instead of trying to rewrite the harness config
   # files (which are read-only store symlinks). The
@@ -29,9 +29,13 @@ let
   envGuard = "if [ -z \"\${ORCA_AGENT_HOOK_PORT-}\" ] || [ -z \"\${ORCA_AGENT_HOOK_TOKEN-}\" ] || [ -z \"\${ORCA_PANE_KEY-}\" ]; then exit 0; fi";
   winFallback = "${neutralJson}; ${envGuard}; ${drain}";
 
+  claudePosixScript = "\"\${HOME-}/.orca/agent-hooks/claude-hook.sh\"";
+  runClaudePosixScript = "ORCA_HOOK_AGENT_PID=\"\${PPID:-}\"; export ORCA_HOOK_AGENT_PID; /bin/sh ${claudePosixScript}";
+
   claudeHookCommand =
     let
-      posixScript = "\"\${HOME-}/.orca/agent-hooks/claude-hook.sh\"";
+      posixScript = claudePosixScript;
+      runPosixScript = runClaudePosixScript;
       winScript = "\"\${HOME-}/.orca/agent-hooks/claude-hook.cmd\"";
       powershell = "\"\${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe\"";
       # base64(utf16le("$ProgressPreference='SilentlyContinue'; try {
@@ -41,10 +45,15 @@ let
       powershellInvocation = "${powershell} -NoProfile -EncodedCommand ${encodedPowershellCommand}";
       encodedWinBranch = "if [ -f ${powershell} ]; then ${powershellInvocation}; else ${winFallback}; fi";
       winBranch = "if [ -f ${winScript} ]; then case \"\${HOME-}\" in *\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*) ${encodedWinBranch} ;; *) ${winScript} ;; esac; else ${winFallback}; fi";
-      posixBranch = "if [ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then ORCA_HOOK_AGENT_PID=\"\${PPID:-}\"; export ORCA_HOOK_AGENT_PID; /bin/sh ${posixScript}; else ${neutralFallback}; fi";
+      posixBranch = "if [ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then ${runPosixScript}; else ${neutralFallback}; fi";
       noHomeBranch = "case \"\${OSTYPE-}\" in msys*|cygwin*|win32*) ${winFallback} ;; *) ${neutralFallback} ;; esac";
     in
     "if [ -z \"\${HOME-}\" ]; then ${noHomeBranch}; else case \"\${OSTYPE-}\" in msys*|cygwin*|win32*) ${winBranch} ;; *) ${posixBranch} ;; esac; fi";
+
+  # PostCompact is the one Claude event Orca installs without the Windows
+  # launcher branches: it requires HOME, and the fallback only drains
+  # stdin (no `{}`, since PostCompact output is ignored).
+  claudePostCompactHookCommand = "if [ -n \"\${HOME-}\" ] && [ -f ${claudePosixScript} ] && [ -r ${claudePosixScript} ] && [ -x ${claudePosixScript} ]; then ${runClaudePosixScript}; else ${drain}; fi";
 
   codexHookCommand =
     let
@@ -66,7 +75,8 @@ let
 
   # Event -> whether Orca registers it with matcher "*". Orca gates each
   # event on the installed Claude Code version; this is the full set for
-  # Claude Code >= 2.1.261 (SessionEnd is the newest).
+  # Claude Code >= 2.1.261 (SessionEnd is the newest; Elicitation and
+  # ElicitationResult need >= 2.1.63).
   claudeEvents = {
     SessionStart = false;
     SessionEnd = false;
@@ -81,6 +91,8 @@ let
     PostToolUseFailure = true;
     PermissionRequest = true;
     PostCompact = false;
+    Elicitation = true;
+    ElicitationResult = true;
   };
 
   codexEvents = [
@@ -129,12 +141,14 @@ in
 
     programs.claude-code.settings.hooks = lib.mkIf cfg.integrations.claude.enable (
       lib.mapAttrs (
-        _: hasMatcher:
+        event: hasMatcher:
         lib.mkAfter [
           (
             lib.optionalAttrs hasMatcher { matcher = "*"; }
             // {
-              hooks = [ (mkManagedHook claudeHookCommand) ];
+              hooks = [
+                (mkManagedHook (if event == "PostCompact" then claudePostCompactHookCommand else claudeHookCommand))
+              ];
             }
           )
         ]
