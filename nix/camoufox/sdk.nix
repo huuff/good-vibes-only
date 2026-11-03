@@ -33,6 +33,7 @@ python3Packages.buildPythonPackage {
     typing-extensions
     ua-parser
   ];
+  pythonRelaxDeps = [ "playwright" ];
   pythonImportsCheck = [ "camoufox.utils" ];
   doCheck = false;
   meta = {
