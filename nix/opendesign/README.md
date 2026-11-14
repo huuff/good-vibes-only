@@ -31,6 +31,11 @@ set package overrides.
 5. Run `nix flake check --no-build`, build both OpenDesign packages, and run
    the module smoke tests.
 
+The daemon runs on a Node.js pinned through the `opendesign-node-nixpkgs`
+input and compiles `better-sqlite3` with that same input's toolchain. Keep the
+two together: an addon built with a newer glibc than the pinned Node loads
+fails at startup with `ERR_DLOPEN_FAILED`.
+
 OpenDesign's frontend is a static SPA. When `webFrontend.enable = true`, the
 modules serve it through Caddy and reverse-proxy `/api/*`, `/artifacts/*`, and
 `/frames/*` to the daemon. BYOK secrets belong in `environmentFile`, never in

@@ -1,11 +1,12 @@
 {
   pkgs,
-  daemonNodejs,
+  daemonPkgs,
   source,
 }:
 let
   inherit (pkgs) lib;
   nodejs = pkgs.nodejs_24;
+  daemonNodejs = daemonPkgs.nodejs_24;
   # Node 24.19.0 regressed cleanup-hook handling used by better-sqlite3's
   # legacy ObjectWrap implementation. The caller supplies 24.18.0 from the
   # dedicated, revision-pinned nixpkgs input so both node-gyp and bin/od use
@@ -83,7 +84,15 @@ let
     ++ daemonWorkspacePaths
   );
 
-  webSrc = filterProjectSource (commonSourcePaths ++ webWorkspacePaths);
+  webSrc = filterProjectSource (
+    commonSourcePaths
+    ++ [
+      # apps/web's build script type-checks its tests (`tsc -b --noEmit`),
+      # and one of them imports this manifest from outside the workspace.
+      "plugins/_official/scenarios/od-new-generation/open-design.json"
+    ]
+    ++ webWorkspacePaths
+  );
   daemonPnpmDepsSrc = filterProjectSource (
     [
       "package.json"
@@ -114,6 +123,13 @@ let
     pkgs.callPackage ./package-daemon.nix {
       inherit pnpm_10 version;
       nodejs = daemonNodejs;
+      # better-sqlite3 is compiled here and dlopen()ed by daemonNodejs, which
+      # brings its own glibc and libstdc++. Compiling with `pkgs.stdenv`
+      # breaks as soon as a consumer's nixpkgs is newer than the pinned one:
+      # the addon then needs symbol versions (e.g. GLIBC_2.44) that the
+      # runtime's older libm/libc do not provide, and the daemon dies with
+      # ERR_DLOPEN_FAILED. Use the toolchain Node itself was built with.
+      inherit (daemonPkgs) stdenv;
       src = daemonSrc;
       pnpmDepsSrc = daemonPnpmDepsSrc;
       workspacePaths = daemonWorkspacePaths;

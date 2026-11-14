@@ -13,12 +13,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     opendesign-src = {
-      url = "tarball+https://github.com/nexu-io/open-design/archive/refs/tags/open-design-v0.22.2.tar.gz";
+      url = "tarball+https://github.com/nexu-io/open-design/archive/refs/tags/open-design-v0.27.1.tar.gz";
       flake = false;
     };
     # Node 24.19.0 can abort while NAN/ObjectWrap-based native addons run
     # cleanup hooks. Keep OpenDesign and its better-sqlite3 build on the last
     # known-good 24.x runtime without constraining the rest of this flake.
+    # The daemon also takes its C/C++ toolchain from this input, so the addon
+    # links against the same glibc/libstdc++ that this Node loads at runtime.
     opendesign-node-nixpkgs.url = "github:NixOS/nixpkgs/624af665418d3c65d544145b4d34ad696439570e";
   };
 
@@ -67,7 +69,7 @@
         pkgs:
         import ./nix/opendesign {
           inherit pkgs;
-          daemonNodejs = opendesign-node-nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.nodejs_24;
+          daemonPkgs = opendesign-node-nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system};
           source = opendesign-src;
         };
 

@@ -70,14 +70,14 @@
     "opendesign-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1789031054,
-        "narHash": "sha256-ByqzuKVcNJNiL0tNg9TZafyAc2kF3b15toqNLlQY7IY=",
+        "lastModified": 1794222938,
+        "narHash": "sha256-xUVxaIjud9oLeb64FejpZXg14diZOajjmXh+bfFxVh4=",
         "type": "tarball",
-        "url": "https://github.com/nexu-io/open-design/archive/refs/tags/open-design-v0.22.2.tar.gz"
+        "url": "https://github.com/nexu-io/open-design/archive/refs/tags/open-design-v0.27.1.tar.gz"
       },
       "original": {
         "type": "tarball",
-        "url": "https://github.com/nexu-io/open-design/archive/refs/tags/open-design-v0.22.2.tar.gz"
+        "url": "https://github.com/nexu-io/open-design/archive/refs/tags/open-design-v0.27.1.tar.gz"
       }
     },
     "root": {

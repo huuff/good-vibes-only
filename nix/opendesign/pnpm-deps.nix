@@ -9,6 +9,6 @@
   # 1. Temporarily set the consuming `hash = lib.fakeHash;`
   # 2. Run the relevant nix build/flake check
   # 3. Copy the expected hash printed by Nix into the matching field below
-  daemonHash = "sha256-uV5CY0TP2n8pBVjxkanA29h6UEfr70a3nJUJ6TJkpbo=";
-  webHash = "sha256-SIs+q91GnNvX8P4Vh/515YAXqWlvFV05HLZD1I9MDGw=";
+  daemonHash = "sha256-FSKJTba5G3+FbMepYoU9MsNmpDCR4hMkCQfd7UWI4TI=";
+  webHash = "sha256-qoayRGTyRxdlzunMN/Feu0fCzkZRHgsK3w/EqShdhHs=";
 }
