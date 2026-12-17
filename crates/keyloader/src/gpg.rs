@@ -8,7 +8,8 @@ use crate::proc;
 
 /// A secret key present in the local GnuPG keyring.
 pub struct SecretKey {
-    /// One keygrip per (sub)key; gpg-agent caches passphrases per keygrip.
+    /// One keygrip per (sub)key, or one per component of a composite
+    /// subkey; gpg-agent caches passphrases per keygrip.
     pub keygrips: Vec<String>,
 }
 
@@ -43,7 +44,14 @@ pub fn parse_secret_key_listing(listing: &str) -> Option<SecretKey> {
         let fields: Vec<&str> = line.split(':').collect();
         match fields.first() {
             Some(&"sec") => seen_sec = true,
-            Some(&"grp") if fields.len() > 9 => keygrips.push(fields[9].to_string()),
+            // A composite (post-quantum) subkey lists one keygrip per
+            // component, comma-separated; the agent caches each separately.
+            Some(&"grp") if fields.len() > 9 => keygrips.extend(
+                fields[9]
+                    .split(',')
+                    .filter(|grip| !grip.is_empty())
+                    .map(str::to_string),
+            ),
             _ => {}
         }
     }
@@ -202,6 +210,27 @@ grp:::::::::2222222222222222222222222222222222222222:
             vec![
                 "1111111111111111111111111111111111111111",
                 "2222222222222222222222222222222222222222"
+            ]
+        );
+    }
+
+    /// Composite (post-quantum) subkeys such as `ky1024_cv448` have one
+    /// keygrip per component, comma-separated in a single `grp` record.
+    #[test]
+    fn splits_composite_subkey_keygrips() {
+        let listing = "\
+sec:u:448:22:A7D3E6972E35B0F3:1700000000:::u:::cC:::+:::ed448:8::0:
+grp:::::::::F7FE9CBD14EF4F0B6FD8EE743C924CA3F63481A1:
+ssb:u:1024:8:72FE9EBA05DB3D42:1700000000::::::e:::+:::ky1024_cv448:8:
+grp:::::::::0489E7C49738EAC5C74EDDA56497DD0B1B59FD32,B855E875BCF5CE28F83AADDD196E32517AC7FDC4:
+";
+        let key = parse_secret_key_listing(listing).unwrap();
+        assert_eq!(
+            key.keygrips,
+            vec![
+                "F7FE9CBD14EF4F0B6FD8EE743C924CA3F63481A1",
+                "0489E7C49738EAC5C74EDDA56497DD0B1B59FD32",
+                "B855E875BCF5CE28F83AADDD196E32517AC7FDC4"
             ]
         );
     }
