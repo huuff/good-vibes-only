@@ -558,6 +558,7 @@ fn load_gpg_item(
     for grip in &grips_to_preset {
         gpg::preset_passphrase(grip, &passphrase)?;
     }
+    gpg::ensure_cached(&grips_to_preset, &gpg::cached_keygrips()?)?;
     done.push_str(&format!(
         ", passphrase preset for {} keygrip(s)",
         grips_to_preset.len()

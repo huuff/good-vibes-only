@@ -173,6 +173,25 @@ pub fn preset_passphrase(keygrip: &str, passphrase: &str) -> Result<()> {
     Ok(())
 }
 
+/// Fail unless every keygrip in `preset` is in `cached`, the agent's
+/// view read back after presetting. `gpg-preset-passphrase` exits 0
+/// even for a keygrip the agent does not know, so its exit status alone
+/// does not prove anything was cached.
+pub fn ensure_cached<S: AsRef<str>>(preset: &[S], cached: &HashSet<String>) -> Result<()> {
+    let missing: Vec<&str> = preset
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|grip| !cached.contains(*grip))
+        .collect();
+    if !missing.is_empty() {
+        bail!(
+            "gpg-agent holds no passphrase for keygrip(s) {} after presetting",
+            missing.join(", ")
+        );
+    }
+    Ok(())
+}
+
 fn libexecdir() -> Result<PathBuf> {
     let out = Command::new("gpgconf")
         .args(["--list-dirs", "libexecdir"])
@@ -264,6 +283,26 @@ OK
         let cached = parse_keyinfo(output);
         assert_eq!(cached.len(), 1);
         assert!(cached.contains("1111111111111111111111111111111111111111"));
+    }
+
+    #[test]
+    fn ensure_cached_names_keygrips_the_agent_did_not_cache() {
+        let cached = parse_keyinfo(
+            "\
+S KEYINFO 1111111111111111111111111111111111111111 D - - 1 P - - -
+S KEYINFO 2222222222222222222222222222222222222222 D - - - P - - -
+OK
+",
+        );
+        let one = "1111111111111111111111111111111111111111";
+        let two = "2222222222222222222222222222222222222222";
+        let unknown = "3333333333333333333333333333333333333333";
+        assert!(ensure_cached(&[one], &cached).is_ok());
+        let err = ensure_cached(&[one, two, unknown], &cached)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(two) && err.contains(unknown), "{err}");
+        assert!(!err.contains(one), "{err}");
     }
 
     #[test]
